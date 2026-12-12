@@ -1,5 +1,8 @@
-import React, { useEffect, useState } from 'react';
-import { BellOff, Headphones, Plus, Play, Sun, Trash2, WifiOff } from 'lucide-react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { App as CapApp } from '@capacitor/app';
+import { Capacitor } from '@capacitor/core';
+import { BellOff, Headphones, Plus, Play, ShieldAlert, Sun, Trash2, WifiOff } from 'lucide-react';
+import { WakeEngine, type PermissionStatus } from '../plugins/wakeEngine';
 import type { Alarm } from '../types/alarm';
 import { formatCountdown, formatTime12, getNextTriggerMs } from '../utils/alarmUtils';
 
@@ -21,6 +24,35 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onTestAlarm,
 }) => {
   const [now, setNow] = useState(() => new Date());
+  const [permissions, setPermissions] = useState<PermissionStatus>({
+    exactAlarm: true,
+    overlay: true,
+    allGranted: true,
+  });
+
+  const refreshPermissions = useCallback(async () => {
+    try {
+      const status = await WakeEngine.checkPermissions();
+      setPermissions(status);
+    } catch {
+      // ignore on web
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshPermissions();
+    if (!Capacitor.isNativePlatform()) return;
+
+    const sub = CapApp.addListener('appStateChange', ({ isActive }) => {
+      if (isActive) {
+        refreshPermissions();
+      }
+    });
+
+    return () => {
+      sub.then((h) => h.remove());
+    };
+  }, [refreshPermissions]);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(new Date()), 1000);
@@ -55,6 +87,34 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
           Offline Ready
         </span>
       </header>
+
+      {/* Force Permission Setup Banner */}
+      {!permissions.allGranted && (
+        <div className="mt-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 p-3.5 space-y-2.5">
+          <div className="flex items-start gap-2.5">
+            <ShieldAlert className="w-4 h-4 text-[#F59E0B] shrink-0 mt-0.5" />
+            <div className="text-xs text-amber-100/90 leading-relaxed">
+              <p className="font-medium text-amber-200">
+                Alarm permissions required
+              </p>
+              <p className="text-amber-200/75 mt-0.5">
+                {!permissions.exactAlarm && !permissions.overlay
+                  ? 'Allow Exact Alarms & Display Over Other Apps so StillWake can wake the screen reliably.'
+                  : !permissions.exactAlarm
+                  ? 'Allow Exact Alarms so StillWake triggers on time during Doze.'
+                  : 'Allow Display Over Other Apps so StillWake wakes over the lock screen.'}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => WakeEngine.requestPermissions()}
+            className="w-full py-2.5 rounded-xl bg-[#F59E0B] hover:bg-amber-400 text-slate-950 font-semibold text-xs transition-colors"
+          >
+            Enable Alarm Permissions
+          </button>
+        </div>
+      )}
 
       {/* Center Digital Clock & Status Pill */}
       <section className="flex flex-col items-center text-center my-8">

@@ -27,7 +27,15 @@ export interface PendingLaunchAlarm {
   sunriseEnabled?: boolean;
 }
 
+export interface PermissionStatus {
+  exactAlarm: boolean;
+  overlay: boolean;
+  allGranted: boolean;
+}
+
 export interface WakeEnginePluginInterface {
+  checkPermissions(): Promise<PermissionStatus>;
+  requestPermissions(): Promise<void>;
   scheduleAlarm(options: ScheduleAlarmOptions): Promise<void>;
   cancelAlarm(options: { id: string }): Promise<void>;
   setBrightness(options: { level: number }): Promise<void>;
@@ -80,6 +88,11 @@ class WebWakeEngineFallback implements WakeEnginePluginInterface {
       });
     }
   }
+
+  async checkPermissions(): Promise<PermissionStatus> {
+    return { exactAlarm: true, overlay: true, allGranted: true };
+  }
+  async requestPermissions(): Promise<void> {}
 
   async scheduleAlarm(_options: ScheduleAlarmOptions): Promise<void> {}
   async cancelAlarm(_options: { id: string }): Promise<void> {}

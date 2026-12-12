@@ -15,7 +15,7 @@ const PRESET_WINS = [
   'Stay calm & present',
 ];
 
-const HOLD_DURATION_MS = 5000;
+const HOLD_DURATION_MS = 2000;
 
 export const MindsetCheckInScreen: React.FC<MindsetCheckInScreenProps> = ({
   onComplete,
@@ -75,7 +75,7 @@ export const MindsetCheckInScreen: React.FC<MindsetCheckInScreenProps> = ({
   const radius = 78;
   const circumference = 2 * Math.PI * radius;
   const dashOffset = circumference * (1 - holdProgress);
-  const secondsLeft = Math.max(0, Math.ceil((1 - holdProgress) * 5));
+  const secondsLeft = Math.max(0, Math.ceil((1 - holdProgress) * 2));
 
   return (
     <div className="fixed inset-0 z-40 bg-[#0F172A] text-[#F8FAFC] flex flex-col justify-between px-6 py-12 max-w-md mx-auto">
@@ -130,7 +130,7 @@ export const MindsetCheckInScreen: React.FC<MindsetCheckInScreenProps> = ({
         <div className="my-auto space-y-6">
           <div className="space-y-2">
             <h2 className="text-2xl font-light text-[#F8FAFC]">
-              What is your single most important win for today?
+              What do you want from yourself today?
             </h2>
             <p className="text-sm text-slate-400">
               One clear outcome that makes today a success.
@@ -229,7 +229,7 @@ export const MindsetCheckInScreen: React.FC<MindsetCheckInScreenProps> = ({
               <span className="text-xs font-medium leading-snug">
                 {isHolding
                   ? `Hold… ${secondsLeft}s`
-                  : "Hold for 5s to lock in today's state"}
+                  : "Hold for 2s to lock in today's state"}
               </span>
             </button>
           </div>

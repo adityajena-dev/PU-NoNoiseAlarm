@@ -12,10 +12,12 @@ import android.media.AudioDeviceInfo;
 import android.media.AudioFormat;
 import android.media.AudioManager;
 import android.media.AudioTrack;
+import android.net.Uri;
 import android.os.Build;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.os.VibratorManager;
+import android.provider.Settings;
 import android.view.WindowManager;
 
 import com.getcapacitor.JSObject;
@@ -66,6 +68,47 @@ public class WakeEnginePlugin extends Plugin {
         JSObject result = pendingLaunchData != null ? pendingLaunchData : new JSObject();
         pendingLaunchData = null;
         call.resolve(result);
+    }
+
+    @PluginMethod
+    public void checkPermissions(PluginCall call) {
+        Context ctx = getContext();
+        boolean exactAlarm = true;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
+            exactAlarm = am != null && am.canScheduleExactAlarms();
+        }
+        boolean overlay = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(ctx);
+
+        JSObject result = new JSObject();
+        result.put("exactAlarm", exactAlarm);
+        result.put("overlay", overlay);
+        result.put("allGranted", exactAlarm && overlay);
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void requestPermissions(PluginCall call) {
+        Context ctx = getContext();
+        Uri packageUri = Uri.parse("package:" + ctx.getPackageName());
+
+        boolean exactAlarm = true;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            AlarmManager am = (AlarmManager) ctx.getSystemService(Context.ALARM_SERVICE);
+            exactAlarm = am != null && am.canScheduleExactAlarms();
+        }
+        boolean overlay = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(ctx);
+
+        if (!exactAlarm && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            Intent intent = new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, packageUri);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(intent);
+        } else if (!overlay && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            Intent intent = new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, packageUri);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(intent);
+        }
+        call.resolve();
     }
 
     @PluginMethod
