@@ -39,7 +39,7 @@ public class WakeEngineService extends Service {
             partialWakeLock.setReferenceCounted(false);
 
             screenWakeLock = pm.newWakeLock(
-                PowerManager.FULL_WAKE_LOCK
+                PowerManager.SCREEN_BRIGHT_WAKE_LOCK
                     | PowerManager.ACQUIRE_CAUSES_WAKEUP
                     | PowerManager.ON_AFTER_RELEASE,
                 "StillWake::WakeEngineScreenLock"
@@ -54,7 +54,7 @@ public class WakeEngineService extends Service {
             partialWakeLock.acquire(20 * 60 * 1000L);
         }
         if (screenWakeLock != null && !screenWakeLock.isHeld()) {
-            screenWakeLock.acquire(10 * 60 * 1000L);
+            screenWakeLock.acquire(30_000L);
         }
 
         String alarmId = intent != null ? intent.getStringExtra("alarmId") : "";

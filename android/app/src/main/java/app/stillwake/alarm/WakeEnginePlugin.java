@@ -164,6 +164,16 @@ public class WakeEnginePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void openAppSettings(PluginCall call) {
+        Context ctx = getContext();
+        Uri packageUri = Uri.parse("package:" + ctx.getPackageName());
+        Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, packageUri);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        ctx.startActivity(intent);
+        call.resolve();
+    }
+
+    @PluginMethod
     public void scheduleAlarm(PluginCall call) {
         String id = call.getString("id");
         Long triggerAtMs = call.getLong("triggerAtMs");

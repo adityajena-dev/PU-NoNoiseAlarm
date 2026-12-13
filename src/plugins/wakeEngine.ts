@@ -1,5 +1,6 @@
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import type { PluginListenerHandle } from '@capacitor/core';
+import { Haptics } from '@capacitor/haptics';
 import type { AlarmMode } from '../types/alarm';
 
 export interface ScheduleAlarmOptions {
@@ -38,6 +39,7 @@ export interface PermissionStatus {
 export interface WakeEnginePluginInterface {
   checkPermissions(): Promise<PermissionStatus>;
   requestPermissions(): Promise<void>;
+  openAppSettings(): Promise<void>;
   scheduleAlarm(options: ScheduleAlarmOptions): Promise<void>;
   cancelAlarm(options: { id: string }): Promise<void>;
   setBrightness(options: { level: number }): Promise<void>;
@@ -98,6 +100,7 @@ class WebWakeEngineFallback implements WakeEnginePluginInterface {
     return { exactAlarm: true, overlay: true, fullScreenIntent: true, allGranted: true };
   }
   async requestPermissions(): Promise<void> {}
+  async openAppSettings(): Promise<void> {}
 
   async scheduleAlarm(_options: ScheduleAlarmOptions): Promise<void> {}
   async cancelAlarm(_options: { id: string }): Promise<void> {}
@@ -236,6 +239,44 @@ class WebWakeEngineFallback implements WakeEnginePluginInterface {
 
 const webFallback = new WebWakeEngineFallback();
 
+const nativeWithHapticsFallback: WakeEnginePluginInterface = {
+  checkPermissions: () => NativeWakeEngine.checkPermissions(),
+  requestPermissions: () => NativeWakeEngine.requestPermissions(),
+  openAppSettings: () => NativeWakeEngine.openAppSettings(),
+  scheduleAlarm: (options) => NativeWakeEngine.scheduleAlarm(options),
+  cancelAlarm: (options) => NativeWakeEngine.cancelAlarm(options),
+  setBrightness: (options) => NativeWakeEngine.setBrightness(options),
+  async startVibration(options) {
+    try {
+      await NativeWakeEngine.startVibration(options);
+    } catch {
+      try {
+        await Haptics.vibrate({ duration: 600 });
+      } catch {
+        // Ignore on devices without a vibration motor
+      }
+    }
+  },
+  async stopVibration() {
+    try {
+      await NativeWakeEngine.stopVibration();
+    } catch {
+      // Ignore if native vibrator is unavailable
+    }
+  },
+  startEarphoneAudio: () => NativeWakeEngine.startEarphoneAudio(),
+  stopEarphoneAudio: () => NativeWakeEngine.stopEarphoneAudio(),
+  checkEarphoneConnected: () => NativeWakeEngine.checkEarphoneConnected(),
+  startForegroundAlarm: (options) => NativeWakeEngine.startForegroundAlarm(options),
+  stopAlarm: () => NativeWakeEngine.stopAlarm(),
+  stopAll: () => NativeWakeEngine.stopAll(),
+  clearPendingAlarm: () => NativeWakeEngine.clearPendingAlarm(),
+  getPendingAlarm: () => NativeWakeEngine.getPendingAlarm(),
+  getPendingLaunchAlarm: () => NativeWakeEngine.getPendingLaunchAlarm(),
+  addListener: ((eventName: any, listenerFunc: any) =>
+    NativeWakeEngine.addListener(eventName, listenerFunc)) as WakeEnginePluginInterface['addListener'],
+};
+
 export const WakeEngine: WakeEnginePluginInterface = Capacitor.isNativePlatform()
-  ? NativeWakeEngine
+  ? nativeWithHapticsFallback
   : webFallback;

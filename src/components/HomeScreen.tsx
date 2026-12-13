@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { App as CapApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
-import { BellOff, Headphones, Plus, Play, ShieldAlert, Sun, Trash2, Vibrate, WifiOff } from 'lucide-react';
+import { BellOff, Headphones, Plus, Play, Settings, ShieldAlert, Sun, Trash2, WifiOff } from 'lucide-react';
 import { WakeEngine, type PermissionStatus } from '../plugins/wakeEngine';
 import type { Alarm } from '../types/alarm';
 import { formatCountdown, formatTime12, getNextTriggerMs } from '../utils/alarmUtils';
@@ -24,39 +24,13 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onTestAlarm,
 }) => {
   const [now, setNow] = useState(() => new Date());
-  const [vibrateTesting, setVibrateTesting] = useState(false);
-  const [nativeError, setNativeError] = useState<string | null>(null);
+  const [showDeviceSetup, setShowDeviceSetup] = useState(false);
   const [permissions, setPermissions] = useState<PermissionStatus>({
     exactAlarm: true,
     overlay: true,
     fullScreenIntent: true,
     allGranted: true,
   });
-
-  const isNative = Capacitor.isNativePlatform();
-  const isWakePluginAvailable = Capacitor.isPluginAvailable('WakeEngine');
-  const isBridgeConnected = isNative && isWakePluginAvailable;
-
-  const handleTestVibrate = async () => {
-    if (vibrateTesting) return;
-    setNativeError(null);
-    setVibrateTesting(true);
-    try {
-      await WakeEngine.startVibration({ intensity: 'alarm' });
-      window.setTimeout(async () => {
-        try {
-          await WakeEngine.stopVibration();
-        } catch (err) {
-          setNativeError(err instanceof Error ? err.message : String(err));
-        } finally {
-          setVibrateTesting(false);
-        }
-      }, 2000);
-    } catch (err) {
-      setNativeError(err instanceof Error ? err.message : String(err));
-      setVibrateTesting(false);
-    }
-  };
 
   const refreshPermissions = useCallback(async () => {
     try {
@@ -110,37 +84,64 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
         <span className="text-xs font-medium tracking-[0.2em] uppercase text-slate-400">
           StillWake
         </span>
-        <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-400 bg-slate-800/60 px-2.5 py-1 rounded-full border border-slate-700/50">
-          <WifiOff className="w-3 h-3 text-slate-400" />
-          Offline Ready
-        </span>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowDeviceSetup((prev) => !prev)}
+            className={`inline-flex items-center gap-1.5 text-[11px] px-2.5 py-1 rounded-full border transition-colors ${
+              !permissions.allGranted
+                ? 'bg-amber-500/15 border-amber-500/40 text-amber-200'
+                : 'bg-slate-800/60 border-slate-700/50 text-slate-300 hover:text-white'
+            }`}
+          >
+            <Settings className="w-3 h-3 text-[#F59E0B]" />
+            Device Permissions
+          </button>
+          <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-400 bg-slate-800/60 px-2.5 py-1 rounded-full border border-slate-700/50">
+            <WifiOff className="w-3 h-3 text-slate-400" />
+            Offline
+          </span>
+        </div>
       </header>
 
-      {/* Force Permission Setup Banner */}
-      {!permissions.allGranted && (
+      {/* Force Permission & OEM Setup Banner */}
+      {(!permissions.allGranted || showDeviceSetup) && (
         <div className="mt-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 p-3.5 space-y-2.5">
           <div className="flex items-start gap-2.5">
             <ShieldAlert className="w-4 h-4 text-[#F59E0B] shrink-0 mt-0.5" />
             <div className="text-xs text-amber-100/90 leading-relaxed">
               <p className="font-medium text-amber-200">
-                Alarm permissions required
+                {!permissions.allGranted ? 'Alarm permissions required' : 'Device Setup'}
               </p>
               <p className="text-amber-200/75 mt-0.5">
                 {!permissions.exactAlarm
                   ? 'Allow Exact Alarms so StillWake triggers on time during Doze.'
                   : !permissions.fullScreenIntent
                   ? 'Allow Full-Screen Notifications so StillWake opens over the lock screen.'
-                  : 'Allow Display Over Other Apps so StillWake wakes over the lock screen.'}
+                  : !permissions.overlay
+                  ? 'Allow Display Over Other Apps so StillWake wakes over the lock screen.'
+                  : 'For OPPO, Xiaomi, Realme & Vivo: allow Autostart, Show on Lock screen & background pop-ups.'}
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={() => WakeEngine.requestPermissions()}
-            className="w-full py-2.5 rounded-xl bg-[#F59E0B] hover:bg-amber-400 text-slate-950 font-semibold text-xs transition-colors"
-          >
-            Enable Alarm Permissions
-          </button>
+          <div className="flex flex-col gap-2">
+            {!permissions.allGranted && (
+              <button
+                type="button"
+                onClick={() => WakeEngine.requestPermissions()}
+                className="w-full py-2.5 rounded-xl bg-[#F59E0B] hover:bg-amber-400 text-slate-950 font-semibold text-xs transition-colors"
+              >
+                Enable Alarm Permissions
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => WakeEngine.openAppSettings()}
+              className="w-full py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 border border-slate-700/70 text-slate-200 font-medium text-xs transition-colors"
+            >
+              Battery &amp; Autostart Settings
+            </button>
+          </div>
         </div>
       )}
 
@@ -182,49 +183,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             </div>
           )}
         </div>
-        {/* Native Bridge Status Pill & Direct Vibration Test */}
-        <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
-          <span
-            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-medium border ${
-              isBridgeConnected
-                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                : isNative
-                ? 'bg-rose-500/10 border-rose-500/30 text-rose-300'
-                : 'bg-slate-800/60 border-slate-700/60 text-slate-400'
-            }`}
-          >
-            <span
-              className={`w-1.5 h-1.5 rounded-full ${
-                isBridgeConnected
-                  ? 'bg-emerald-400'
-                  : isNative
-                  ? 'bg-rose-400'
-                  : 'bg-slate-500'
-              }`}
-            />
-            {isBridgeConnected
-              ? 'Native Bridge: Connected'
-              : isNative
-              ? 'Native Bridge: Unavailable'
-              : 'Web Fallback'}
-          </span>
-
-          <button
-            type="button"
-            onClick={handleTestVibrate}
-            disabled={vibrateTesting}
-            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-medium bg-slate-800/80 hover:bg-slate-700/80 disabled:opacity-60 border border-slate-700/70 text-slate-200 transition-colors"
-          >
-            <Vibrate className="w-3 h-3 text-[#F59E0B]" />
-            {vibrateTesting ? 'Vibrating…' : 'Test Vibrate (2s)'}
-          </button>
-        </div>
-
-        {nativeError && (
-          <div className="mt-2.5 max-w-xs rounded-xl bg-rose-500/10 border border-rose-500/30 px-3 py-2 text-[11px] text-rose-200 break-words">
-            {nativeError}
-          </div>
-        )}
       </section>
 
       {/* Alarm List */}
@@ -328,49 +286,6 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               </div>
             );
           })
-        )}
-        {/* Native Bridge Status Pill & Direct Vibration Test */}
-        <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
-          <span
-            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-medium border ${
-              isBridgeConnected
-                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                : isNative
-                ? 'bg-rose-500/10 border-rose-500/30 text-rose-300'
-                : 'bg-slate-800/60 border-slate-700/60 text-slate-400'
-            }`}
-          >
-            <span
-              className={`w-1.5 h-1.5 rounded-full ${
-                isBridgeConnected
-                  ? 'bg-emerald-400'
-                  : isNative
-                  ? 'bg-rose-400'
-                  : 'bg-slate-500'
-              }`}
-            />
-            {isBridgeConnected
-              ? 'Native Bridge: Connected'
-              : isNative
-              ? 'Native Bridge: Unavailable'
-              : 'Web Fallback'}
-          </span>
-
-          <button
-            type="button"
-            onClick={handleTestVibrate}
-            disabled={vibrateTesting}
-            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-medium bg-slate-800/80 hover:bg-slate-700/80 disabled:opacity-60 border border-slate-700/70 text-slate-200 transition-colors"
-          >
-            <Vibrate className="w-3 h-3 text-[#F59E0B]" />
-            {vibrateTesting ? 'Vibrating…' : 'Test Vibrate (2s)'}
-          </button>
-        </div>
-
-        {nativeError && (
-          <div className="mt-2.5 max-w-xs rounded-xl bg-rose-500/10 border border-rose-500/30 px-3 py-2 text-[11px] text-rose-200 break-words">
-            {nativeError}
-          </div>
         )}
       </section>
 

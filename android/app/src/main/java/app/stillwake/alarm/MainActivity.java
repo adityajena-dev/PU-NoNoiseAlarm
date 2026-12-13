@@ -54,11 +54,9 @@ public class MainActivity extends BridgeActivity {
         String mode = intent.getStringExtra("mode");
         boolean sunriseEnabled = intent.getBooleanExtra("sunriseEnabled", false);
 
-        if ("sunrise".equals(phase) || "silent".equals(mode) || sunriseEnabled) {
-            WindowManager.LayoutParams lp = getWindow().getAttributes();
-            lp.screenBrightness = 1.0f;
-            getWindow().setAttributes(lp);
-        }
+        WindowManager.LayoutParams lp = getWindow().getAttributes();
+        lp.screenBrightness = 1.0f;
+        getWindow().setAttributes(lp);
 
         JSObject data = new JSObject();
         data.put("alarmId", alarmId != null ? alarmId : "");

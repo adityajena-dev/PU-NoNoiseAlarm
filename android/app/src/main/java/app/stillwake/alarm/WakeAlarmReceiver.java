@@ -20,7 +20,7 @@ public class WakeAlarmReceiver extends BroadcastReceiver {
                 "StillWake::AlarmReceiverLock"
             );
             wl.setReferenceCounted(false);
-            wl.acquire(15_000L);
+            wl.acquire(30_000L);
         }
 
         String alarmId = intent.getStringExtra("alarmId");
