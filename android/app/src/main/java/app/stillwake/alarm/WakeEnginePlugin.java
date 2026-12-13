@@ -294,18 +294,15 @@ public class WakeEnginePlugin extends Plugin {
         long[] timings = "soft".equals(intensity)
             ? new long[]{0, 160, 840}
             : new long[]{0, 600, 400};
-        int[] amplitudes = "soft".equals(intensity)
-            ? new int[]{0, 110, 0}
-            : new int[]{0, 255, 0};
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            VibrationEffect effect = VibrationEffect.createWaveform(timings, amplitudes, 0);
+            VibrationEffect effect = VibrationEffect.createWaveform(timings, 0);
             VibrationAttributes attrs = new VibrationAttributes.Builder()
                 .setUsage(VibrationAttributes.USAGE_ALARM)
                 .build();
             vibrator.vibrate(effect, attrs);
         } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            VibrationEffect effect = VibrationEffect.createWaveform(timings, amplitudes, 0);
+            VibrationEffect effect = VibrationEffect.createWaveform(timings, 0);
             AudioAttributes audioAttrs = new AudioAttributes.Builder()
                 .setUsage(AudioAttributes.USAGE_ALARM)
                 .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)

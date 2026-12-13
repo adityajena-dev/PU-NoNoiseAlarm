@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { App as CapApp } from '@capacitor/app';
 import { Capacitor } from '@capacitor/core';
-import { BellOff, Headphones, Plus, Play, ShieldAlert, Sun, Trash2, WifiOff } from 'lucide-react';
+import { BellOff, Headphones, Plus, Play, ShieldAlert, Sun, Trash2, Vibrate, WifiOff } from 'lucide-react';
 import { WakeEngine, type PermissionStatus } from '../plugins/wakeEngine';
 import type { Alarm } from '../types/alarm';
 import { formatCountdown, formatTime12, getNextTriggerMs } from '../utils/alarmUtils';
@@ -24,12 +24,39 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   onTestAlarm,
 }) => {
   const [now, setNow] = useState(() => new Date());
+  const [vibrateTesting, setVibrateTesting] = useState(false);
+  const [nativeError, setNativeError] = useState<string | null>(null);
   const [permissions, setPermissions] = useState<PermissionStatus>({
     exactAlarm: true,
     overlay: true,
     fullScreenIntent: true,
     allGranted: true,
   });
+
+  const isNative = Capacitor.isNativePlatform();
+  const isWakePluginAvailable = Capacitor.isPluginAvailable('WakeEngine');
+  const isBridgeConnected = isNative && isWakePluginAvailable;
+
+  const handleTestVibrate = async () => {
+    if (vibrateTesting) return;
+    setNativeError(null);
+    setVibrateTesting(true);
+    try {
+      await WakeEngine.startVibration({ intensity: 'alarm' });
+      window.setTimeout(async () => {
+        try {
+          await WakeEngine.stopVibration();
+        } catch (err) {
+          setNativeError(err instanceof Error ? err.message : String(err));
+        } finally {
+          setVibrateTesting(false);
+        }
+      }, 2000);
+    } catch (err) {
+      setNativeError(err instanceof Error ? err.message : String(err));
+      setVibrateTesting(false);
+    }
+  };
 
   const refreshPermissions = useCallback(async () => {
     try {
@@ -155,6 +182,49 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
             </div>
           )}
         </div>
+        {/* Native Bridge Status Pill & Direct Vibration Test */}
+        <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+          <span
+            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-medium border ${
+              isBridgeConnected
+                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                : isNative
+                ? 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+                : 'bg-slate-800/60 border-slate-700/60 text-slate-400'
+            }`}
+          >
+            <span
+              className={`w-1.5 h-1.5 rounded-full ${
+                isBridgeConnected
+                  ? 'bg-emerald-400'
+                  : isNative
+                  ? 'bg-rose-400'
+                  : 'bg-slate-500'
+              }`}
+            />
+            {isBridgeConnected
+              ? 'Native Bridge: Connected'
+              : isNative
+              ? 'Native Bridge: Unavailable'
+              : 'Web Fallback'}
+          </span>
+
+          <button
+            type="button"
+            onClick={handleTestVibrate}
+            disabled={vibrateTesting}
+            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-medium bg-slate-800/80 hover:bg-slate-700/80 disabled:opacity-60 border border-slate-700/70 text-slate-200 transition-colors"
+          >
+            <Vibrate className="w-3 h-3 text-[#F59E0B]" />
+            {vibrateTesting ? 'Vibrating…' : 'Test Vibrate (2s)'}
+          </button>
+        </div>
+
+        {nativeError && (
+          <div className="mt-2.5 max-w-xs rounded-xl bg-rose-500/10 border border-rose-500/30 px-3 py-2 text-[11px] text-rose-200 break-words">
+            {nativeError}
+          </div>
+        )}
       </section>
 
       {/* Alarm List */}
@@ -258,6 +328,49 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
               </div>
             );
           })
+        )}
+        {/* Native Bridge Status Pill & Direct Vibration Test */}
+        <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+          <span
+            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-medium border ${
+              isBridgeConnected
+                ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                : isNative
+                ? 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+                : 'bg-slate-800/60 border-slate-700/60 text-slate-400'
+            }`}
+          >
+            <span
+              className={`w-1.5 h-1.5 rounded-full ${
+                isBridgeConnected
+                  ? 'bg-emerald-400'
+                  : isNative
+                  ? 'bg-rose-400'
+                  : 'bg-slate-500'
+              }`}
+            />
+            {isBridgeConnected
+              ? 'Native Bridge: Connected'
+              : isNative
+              ? 'Native Bridge: Unavailable'
+              : 'Web Fallback'}
+          </span>
+
+          <button
+            type="button"
+            onClick={handleTestVibrate}
+            disabled={vibrateTesting}
+            className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-medium bg-slate-800/80 hover:bg-slate-700/80 disabled:opacity-60 border border-slate-700/70 text-slate-200 transition-colors"
+          >
+            <Vibrate className="w-3 h-3 text-[#F59E0B]" />
+            {vibrateTesting ? 'Vibrating…' : 'Test Vibrate (2s)'}
+          </button>
+        </div>
+
+        {nativeError && (
+          <div className="mt-2.5 max-w-xs rounded-xl bg-rose-500/10 border border-rose-500/30 px-3 py-2 text-[11px] text-rose-200 break-words">
+            {nativeError}
+          </div>
         )}
       </section>
 
