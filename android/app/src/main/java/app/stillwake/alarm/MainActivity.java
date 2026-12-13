@@ -43,13 +43,16 @@ public class MainActivity extends BridgeActivity {
     private void handleAlarmIntent(Intent intent) {
         if (intent == null) return;
         String alarmId = intent.getStringExtra("alarmId");
-        if (alarmId == null || alarmId.isEmpty()) return;
+        boolean autoTrigger = intent.getBooleanExtra("autoTriggerAlarm", false);
+        if ((alarmId == null || alarmId.isEmpty()) && !autoTrigger) return;
 
         JSObject data = new JSObject();
-        data.put("alarmId", alarmId);
+        data.put("alarmId", alarmId != null ? alarmId : "");
         data.put("phase", intent.getStringExtra("phase"));
         data.put("mode", intent.getStringExtra("mode"));
         data.put("sunriseEnabled", intent.getBooleanExtra("sunriseEnabled", false));
+        data.put("autoTriggerAlarm", autoTrigger);
+        WakeEnginePlugin.setAlarmActive(true);
         WakeEnginePlugin.setPendingLaunchData(data);
     }
 

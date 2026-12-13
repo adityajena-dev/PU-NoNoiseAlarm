@@ -27,6 +27,7 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
   const [permissions, setPermissions] = useState<PermissionStatus>({
     exactAlarm: true,
     overlay: true,
+    fullScreenIntent: true,
     allGranted: true,
   });
 
@@ -98,10 +99,10 @@ export const HomeScreen: React.FC<HomeScreenProps> = ({
                 Alarm permissions required
               </p>
               <p className="text-amber-200/75 mt-0.5">
-                {!permissions.exactAlarm && !permissions.overlay
-                  ? 'Allow Exact Alarms & Display Over Other Apps so StillWake can wake the screen reliably.'
-                  : !permissions.exactAlarm
+                {!permissions.exactAlarm
                   ? 'Allow Exact Alarms so StillWake triggers on time during Doze.'
+                  : !permissions.fullScreenIntent
+                  ? 'Allow Full-Screen Notifications so StillWake opens over the lock screen.'
                   : 'Allow Display Over Other Apps so StillWake wakes over the lock screen.'}
               </p>
             </div>

@@ -3,8 +3,9 @@ package app.stillwake.alarm;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
-import android.os.Build;
 import android.os.PowerManager;
+
+import androidx.core.content.ContextCompat;
 
 public class WakeAlarmReceiver extends BroadcastReceiver {
     @Override
@@ -22,29 +23,13 @@ public class WakeAlarmReceiver extends BroadcastReceiver {
             String mode = intent.getStringExtra("mode");
             boolean sunriseEnabled = intent.getBooleanExtra("sunriseEnabled", false);
 
-            // Start foreground service so Android does not kill the process
+            // Start foreground service via ContextCompat to post FullScreenIntent + wake screen
             Intent serviceIntent = new Intent(context, WakeEngineService.class);
             serviceIntent.putExtra("alarmId", alarmId);
             serviceIntent.putExtra("phase", phase);
             serviceIntent.putExtra("mode", mode);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(serviceIntent);
-            } else {
-                context.startService(serviceIntent);
-            }
-
-            // Launch MainActivity over the lock screen
-            Intent activityIntent = new Intent(context, MainActivity.class);
-            activityIntent.addFlags(
-                Intent.FLAG_ACTIVITY_NEW_TASK
-                    | Intent.FLAG_ACTIVITY_SINGLE_TOP
-                    | Intent.FLAG_ACTIVITY_CLEAR_TOP
-            );
-            activityIntent.putExtra("alarmId", alarmId);
-            activityIntent.putExtra("phase", phase);
-            activityIntent.putExtra("mode", mode);
-            activityIntent.putExtra("sunriseEnabled", sunriseEnabled);
-            context.startActivity(activityIntent);
+            serviceIntent.putExtra("sunriseEnabled", sunriseEnabled);
+            ContextCompat.startForegroundService(context, serviceIntent);
         } finally {
             if (wl != null && wl.isHeld()) {
                 wl.release();

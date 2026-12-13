@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { App as CapApp } from '@capacitor/app';
+import { Capacitor } from '@capacitor/core';
 import { ActiveAlarmScreen } from './components/ActiveAlarmScreen';
 import { AlarmModal } from './components/AlarmModal';
 import { FocusChallengeScreen } from './components/FocusChallengeScreen';
@@ -156,16 +158,43 @@ export function App() {
     setEarphoneFallbackActive(false);
   };
 
+  const launchFromPending = useCallback(
+    (pending: {
+      alarmId?: string;
+      phase?: 'sunrise' | 'active';
+      mode?: 'silent' | 'earphone';
+      sunriseEnabled?: boolean;
+      autoTriggerAlarm?: boolean;
+    }) => {
+      if (!pending.alarmId && !pending.autoTriggerAlarm) return;
+      if (phaseRef.current !== 'idle') return;
+
+      const found = pending.alarmId
+        ? alarms.find((a) => a.id === pending.alarmId)
+        : undefined;
+
+      const alarmToRun: Alarm = found ?? {
+        id: pending.alarmId || 'pending-alarm',
+        hour: new Date().getHours(),
+        minute: new Date().getMinutes(),
+        enabled: true,
+        mode: pending.mode === 'earphone' ? 'earphone' : 'silent',
+        sunriseEnabled: Boolean(pending.sunriseEnabled),
+        label: '',
+      };
+
+      startWakeFlow(alarmToRun, pending.phase === 'sunrise' ? 'sunrise' : 'active');
+    },
+    [alarms, startWakeFlow]
+  );
+
   // Subscribe to native WakeEngine events & check if launched by an alarm
   useEffect(() => {
     let mounted = true;
 
-    WakeEngine.getPendingLaunchAlarm().then((pending) => {
-      if (!mounted || !pending.alarmId) return;
-      const found = alarms.find((a) => a.id === pending.alarmId);
-      if (found) {
-        startWakeFlow(found, pending.phase === 'sunrise' ? 'sunrise' : 'active');
-      }
+    WakeEngine.getPendingAlarm().then((pending) => {
+      if (!mounted) return;
+      launchFromPending(pending);
     });
 
     const subVol = WakeEngine.addListener('volumeButtonPressed', () => {
@@ -177,20 +206,27 @@ export function App() {
     });
 
     const subTrigger = WakeEngine.addListener('alarmTriggered', (data) => {
-      if (!data.alarmId) return;
-      const found = alarms.find((a) => a.id === data.alarmId);
-      if (found) {
-        startWakeFlow(found, data.phase === 'sunrise' ? 'sunrise' : 'active');
-      }
+      launchFromPending(data);
     });
+
+    const subAppState = Capacitor.isNativePlatform()
+      ? CapApp.addListener('appStateChange', ({ isActive }) => {
+          if (isActive) {
+            WakeEngine.getPendingAlarm().then((pending) => {
+              if (mounted) launchFromPending(pending);
+            });
+          }
+        })
+      : null;
 
     return () => {
       mounted = false;
       subVol.then((h) => h.remove());
       subDisconnect.then((h) => h.remove());
       subTrigger.then((h) => h.remove());
+      subAppState?.then((h) => h.remove());
     };
-  }, [alarms, handleAcknowledge, startWakeFlow]);
+  }, [handleAcknowledge, launchFromPending]);
 
   // Foreground fallback ticker (checks every 15s in case app stays open)
   useEffect(() => {

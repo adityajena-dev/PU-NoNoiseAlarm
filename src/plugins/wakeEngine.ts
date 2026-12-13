@@ -25,11 +25,13 @@ export interface PendingLaunchAlarm {
   phase?: 'sunrise' | 'active';
   mode?: AlarmMode;
   sunriseEnabled?: boolean;
+  autoTriggerAlarm?: boolean;
 }
 
 export interface PermissionStatus {
   exactAlarm: boolean;
   overlay: boolean;
+  fullScreenIntent: boolean;
   allGranted: boolean;
 }
 
@@ -50,6 +52,7 @@ export interface WakeEnginePluginInterface {
     phase: 'sunrise' | 'active';
   }): Promise<void>;
   stopAll(): Promise<void>;
+  getPendingAlarm(): Promise<PendingLaunchAlarm>;
   getPendingLaunchAlarm(): Promise<PendingLaunchAlarm>;
   addListener(
     eventName: 'volumeButtonPressed',
@@ -90,7 +93,7 @@ class WebWakeEngineFallback implements WakeEnginePluginInterface {
   }
 
   async checkPermissions(): Promise<PermissionStatus> {
-    return { exactAlarm: true, overlay: true, allGranted: true };
+    return { exactAlarm: true, overlay: true, fullScreenIntent: true, allGranted: true };
   }
   async requestPermissions(): Promise<void> {}
 
@@ -195,6 +198,10 @@ class WebWakeEngineFallback implements WakeEnginePluginInterface {
   async stopAll(): Promise<void> {
     this.stopVibrationSync();
     this.stopAudioSync();
+  }
+
+  async getPendingAlarm(): Promise<PendingLaunchAlarm> {
+    return {};
   }
 
   async getPendingLaunchAlarm(): Promise<PendingLaunchAlarm> {

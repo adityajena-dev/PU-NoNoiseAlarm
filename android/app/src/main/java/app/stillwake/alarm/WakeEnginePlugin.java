@@ -1,6 +1,7 @@
 package app.stillwake.alarm;
 
 import android.app.AlarmManager;
+import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.bluetooth.BluetoothDevice;
 import android.content.BroadcastReceiver;
@@ -48,6 +49,10 @@ public class WakeEnginePlugin extends Plugin {
         return alarmActive;
     }
 
+    public static void setAlarmActive(boolean active) {
+        alarmActive = active;
+    }
+
     public static void setPendingLaunchData(JSObject data) {
         pendingLaunchData = data;
         if (instance != null && data != null) {
@@ -64,10 +69,15 @@ public class WakeEnginePlugin extends Plugin {
     }
 
     @PluginMethod
-    public void getPendingLaunchAlarm(PluginCall call) {
+    public void getPendingAlarm(PluginCall call) {
         JSObject result = pendingLaunchData != null ? pendingLaunchData : new JSObject();
         pendingLaunchData = null;
         call.resolve(result);
+    }
+
+    @PluginMethod
+    public void getPendingLaunchAlarm(PluginCall call) {
+        getPendingAlarm(call);
     }
 
     @PluginMethod
@@ -79,11 +89,17 @@ public class WakeEnginePlugin extends Plugin {
             exactAlarm = am != null && am.canScheduleExactAlarms();
         }
         boolean overlay = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(ctx);
+        boolean fullScreenIntent = true;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+            fullScreenIntent = nm != null && nm.canUseFullScreenIntent();
+        }
 
         JSObject result = new JSObject();
         result.put("exactAlarm", exactAlarm);
         result.put("overlay", overlay);
-        result.put("allGranted", exactAlarm && overlay);
+        result.put("fullScreenIntent", fullScreenIntent);
+        result.put("allGranted", exactAlarm && overlay && fullScreenIntent);
         call.resolve(result);
     }
 
@@ -98,9 +114,18 @@ public class WakeEnginePlugin extends Plugin {
             exactAlarm = am != null && am.canScheduleExactAlarms();
         }
         boolean overlay = Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(ctx);
+        boolean fullScreenIntent = true;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+            fullScreenIntent = nm != null && nm.canUseFullScreenIntent();
+        }
 
         if (!exactAlarm && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             Intent intent = new Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, packageUri);
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            ctx.startActivity(intent);
+        } else if (!fullScreenIntent && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+            Intent intent = new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT, packageUri);
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             ctx.startActivity(intent);
         } else if (!overlay && Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
@@ -168,15 +193,17 @@ public class WakeEnginePlugin extends Plugin {
             PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
         );
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            if (alarmManager.canScheduleExactAlarms()) {
-                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi);
-            } else {
-                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi);
-            }
-        } else {
-            alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi);
-        }
+        Intent showActivityIntent = new Intent(ctx, MainActivity.class);
+        showActivityIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        PendingIntent showIntent = PendingIntent.getActivity(
+            ctx,
+            requestCode + 1,
+            showActivityIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
+        );
+
+        AlarmManager.AlarmClockInfo alarmClockInfo = new AlarmManager.AlarmClockInfo(triggerAtMs, showIntent);
+        alarmManager.setAlarmClock(alarmClockInfo, pi);
     }
 
     @PluginMethod
