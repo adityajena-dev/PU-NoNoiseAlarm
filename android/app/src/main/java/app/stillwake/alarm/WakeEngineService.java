@@ -12,9 +12,6 @@ import android.media.AudioManager;
 import android.os.Build;
 import android.os.IBinder;
 import android.os.PowerManager;
-import android.os.VibrationEffect;
-import android.os.Vibrator;
-import android.os.VibratorManager;
 
 import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
@@ -77,9 +74,14 @@ public class WakeEngineService extends Service {
             WakeEnginePlugin.setPendingLaunchData(payload);
         }
 
+        // Boost screen brightness immediately if sunrise or silent mode
+        if ("sunrise".equals(phase) || "silent".equals(mode) || sunriseEnabled) {
+            WakeEnginePlugin.boostBrightnessOnActivity(1.0f);
+        }
+
         // Start vibration immediately before WebView finishes loading when in active wake phase
         if ("active".equals(phase) && ("silent".equals(mode) || !hasEarphoneConnected())) {
-            startImmediateVibration();
+            WakeEnginePlugin.vibrateAlarm(this, "alarm");
         }
 
         Intent fullScreenIntent = new Intent(this, MainActivity.class);
@@ -123,28 +125,6 @@ public class WakeEngineService extends Service {
         return START_STICKY;
     }
 
-    private void startImmediateVibration() {
-        Vibrator vibrator = getVibrator();
-        if (vibrator == null || !vibrator.hasVibrator()) return;
-
-        long[] timings = new long[]{0, 320, 480, 320, 780};
-        int[] amplitudes = new int[]{0, 140, 0, 180, 0};
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            vibrator.vibrate(VibrationEffect.createWaveform(timings, amplitudes, 0));
-        } else {
-            vibrator.vibrate(timings, 0);
-        }
-    }
-
-    private Vibrator getVibrator() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            VibratorManager vm = (VibratorManager) getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
-            return vm != null ? vm.getDefaultVibrator() : null;
-        }
-        return (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
-    }
-
     private boolean hasEarphoneConnected() {
         AudioManager am = (AudioManager) getSystemService(Context.AUDIO_SERVICE);
         if (am == null) return false;
@@ -166,10 +146,7 @@ public class WakeEngineService extends Service {
 
     @Override
     public void onDestroy() {
-        Vibrator vibrator = getVibrator();
-        if (vibrator != null) {
-            vibrator.cancel();
-        }
+        WakeEnginePlugin.cancelVibration(this);
         if (screenWakeLock != null && screenWakeLock.isHeld()) {
             screenWakeLock.release();
         }

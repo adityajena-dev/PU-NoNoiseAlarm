@@ -134,11 +134,22 @@ export function App() {
     await WakeEngine.startVibration({ intensity: 'soft' });
   }, []);
 
-  // 5-second visualization lock-in completed -> stop all vibration/audio, restore brightness
+  // 5-second/2-second visualization lock-in completed -> stop all vibration/audio, restore brightness, disable one-time alarm
   const handleMindsetComplete = useCallback(
     async (energy: EnergyState, dailyWin: string) => {
-      await WakeEngine.stopAll();
+      await WakeEngine.stopAlarm();
       await WakeEngine.setBrightness({ level: -1.0 });
+
+      const finishedAlarm = activeAlarmRef.current;
+      if (finishedAlarm) {
+        await WakeEngine.cancelAlarm({ id: finishedAlarm.id });
+        setAlarms((prev) =>
+          prev.map((a) =>
+            a.id === finishedAlarm.id ? { ...a, enabled: false } : a
+          )
+        );
+      }
+
       saveLastCheckIn({
         energy,
         dailyWin,
@@ -303,6 +314,7 @@ export function App() {
       });
     } else {
       await WakeEngine.cancelAlarm({ id: target.id });
+      await WakeEngine.clearPendingAlarm();
     }
   };
 

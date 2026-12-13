@@ -16,19 +16,9 @@ public class MainActivity extends BridgeActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         registerPlugin(WakeEnginePlugin.class);
+        applyLockScreenFlags();
         super.onCreate(savedInstanceState);
         EdgeToEdge.enable(this);
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-            setShowWhenLocked(true);
-            setTurnScreenOn(true);
-        } else {
-            getWindow().addFlags(
-                WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
-                    | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
-            );
-        }
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
         handleAlarmIntent(getIntent());
     }
@@ -37,7 +27,21 @@ public class MainActivity extends BridgeActivity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        applyLockScreenFlags();
         handleAlarmIntent(intent);
+    }
+
+    @SuppressWarnings("deprecation")
+    private void applyLockScreenFlags() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true);
+            setTurnScreenOn(true);
+        }
+        getWindow().addFlags(
+            WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED
+                | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+                | WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+        );
     }
 
     private void handleAlarmIntent(Intent intent) {
@@ -46,11 +50,21 @@ public class MainActivity extends BridgeActivity {
         boolean autoTrigger = intent.getBooleanExtra("autoTriggerAlarm", false);
         if ((alarmId == null || alarmId.isEmpty()) && !autoTrigger) return;
 
+        String phase = intent.getStringExtra("phase");
+        String mode = intent.getStringExtra("mode");
+        boolean sunriseEnabled = intent.getBooleanExtra("sunriseEnabled", false);
+
+        if ("sunrise".equals(phase) || "silent".equals(mode) || sunriseEnabled) {
+            WindowManager.LayoutParams lp = getWindow().getAttributes();
+            lp.screenBrightness = 1.0f;
+            getWindow().setAttributes(lp);
+        }
+
         JSObject data = new JSObject();
         data.put("alarmId", alarmId != null ? alarmId : "");
-        data.put("phase", intent.getStringExtra("phase"));
-        data.put("mode", intent.getStringExtra("mode"));
-        data.put("sunriseEnabled", intent.getBooleanExtra("sunriseEnabled", false));
+        data.put("phase", phase);
+        data.put("mode", mode);
+        data.put("sunriseEnabled", sunriseEnabled);
         data.put("autoTriggerAlarm", autoTrigger);
         WakeEnginePlugin.setAlarmActive(true);
         WakeEnginePlugin.setPendingLaunchData(data);

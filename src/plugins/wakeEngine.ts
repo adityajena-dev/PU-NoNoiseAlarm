@@ -51,7 +51,9 @@ export interface WakeEnginePluginInterface {
     mode: AlarmMode;
     phase: 'sunrise' | 'active';
   }): Promise<void>;
+  stopAlarm(): Promise<void>;
   stopAll(): Promise<void>;
+  clearPendingAlarm(): Promise<void>;
   getPendingAlarm(): Promise<PendingLaunchAlarm>;
   getPendingLaunchAlarm(): Promise<PendingLaunchAlarm>;
   addListener(
@@ -195,10 +197,17 @@ class WebWakeEngineFallback implements WakeEnginePluginInterface {
     phase: 'sunrise' | 'active';
   }): Promise<void> {}
 
+  async stopAlarm(): Promise<void> {
+    this.stopVibrationSync();
+    this.stopAudioSync();
+  }
+
   async stopAll(): Promise<void> {
     this.stopVibrationSync();
     this.stopAudioSync();
   }
+
+  async clearPendingAlarm(): Promise<void> {}
 
   async getPendingAlarm(): Promise<PendingLaunchAlarm> {
     return {};

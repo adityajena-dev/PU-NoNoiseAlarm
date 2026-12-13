@@ -15,6 +15,7 @@ import android.media.AudioManager;
 import android.media.AudioTrack;
 import android.net.Uri;
 import android.os.Build;
+import android.os.VibrationAttributes;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.os.VibratorManager;
@@ -60,6 +61,16 @@ public class WakeEnginePlugin extends Plugin {
         }
     }
 
+    public static void boostBrightnessOnActivity(float level) {
+        if (instance != null && instance.getActivity() != null) {
+            instance.getActivity().runOnUiThread(() -> {
+                WindowManager.LayoutParams lp = instance.getActivity().getWindow().getAttributes();
+                lp.screenBrightness = level;
+                instance.getActivity().getWindow().setAttributes(lp);
+            });
+        }
+    }
+
     public static void notifyVolumePressed(int keyCode) {
         if (instance != null) {
             JSObject payload = new JSObject();
@@ -78,6 +89,22 @@ public class WakeEnginePlugin extends Plugin {
     @PluginMethod
     public void getPendingLaunchAlarm(PluginCall call) {
         getPendingAlarm(call);
+    }
+
+    @PluginMethod
+    public void clearPendingAlarm(PluginCall call) {
+        clearPendingStateInternal();
+        call.resolve();
+    }
+
+    private void clearPendingStateInternal() {
+        alarmActive = false;
+        pendingLaunchData = null;
+        if (getActivity() != null) {
+            getActivity().runOnUiThread(() -> getActivity().setIntent(new Intent()));
+        }
+        Intent serviceIntent = new Intent(getContext(), WakeEngineService.class);
+        getContext().stopService(serviceIntent);
     }
 
     @PluginMethod
@@ -255,45 +282,58 @@ public class WakeEnginePlugin extends Plugin {
     @PluginMethod
     public void startVibration(PluginCall call) {
         String intensity = call.getString("intensity", "alarm");
-        startVibrationInternal(intensity);
+        vibrateAlarm(getContext(), intensity);
         call.resolve();
     }
 
-    private void startVibrationInternal(String intensity) {
-        Vibrator vibrator = getVibrator();
+    @SuppressWarnings("deprecation")
+    public static void vibrateAlarm(Context ctx, String intensity) {
+        Vibrator vibrator = getVibratorForContext(ctx);
         if (vibrator == null || !vibrator.hasVibrator()) return;
 
-        // Soft-surface rhythmic pulse designed for mattress/pillow without harsh rattling
         long[] timings = "soft".equals(intensity)
-            ? new long[]{0, 140, 860}
-            : new long[]{0, 320, 480, 320, 780};
+            ? new long[]{0, 160, 840}
+            : new long[]{0, 600, 400};
         int[] amplitudes = "soft".equals(intensity)
-            ? new int[]{0, 80, 0}
-            : new int[]{0, 140, 0, 180, 0};
+            ? new int[]{0, 110, 0}
+            : new int[]{0, 255, 0};
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             VibrationEffect effect = VibrationEffect.createWaveform(timings, amplitudes, 0);
-            vibrator.vibrate(effect);
+            VibrationAttributes attrs = new VibrationAttributes.Builder()
+                .setUsage(VibrationAttributes.USAGE_ALARM)
+                .build();
+            vibrator.vibrate(effect, attrs);
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            VibrationEffect effect = VibrationEffect.createWaveform(timings, amplitudes, 0);
+            AudioAttributes audioAttrs = new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ALARM)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build();
+            vibrator.vibrate(effect, audioAttrs);
         } else {
-            vibrator.vibrate(timings, 0);
+            AudioAttributes audioAttrs = new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ALARM)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build();
+            vibrator.vibrate(timings, 0, audioAttrs);
         }
     }
 
     @PluginMethod
     public void stopVibration(PluginCall call) {
-        stopVibrationInternal();
+        cancelVibration(getContext());
         call.resolve();
     }
 
-    private void stopVibrationInternal() {
-        Vibrator vibrator = getVibrator();
+    public static void cancelVibration(Context ctx) {
+        Vibrator vibrator = getVibratorForContext(ctx);
         if (vibrator != null) {
             vibrator.cancel();
         }
     }
 
-    private Vibrator getVibrator() {
-        Context ctx = getContext();
+    private static Vibrator getVibratorForContext(Context ctx) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             VibratorManager vm = (VibratorManager) ctx.getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
             return vm != null ? vm.getDefaultVibrator() : null;
@@ -337,7 +377,7 @@ public class WakeEnginePlugin extends Plugin {
 
         // Safety: Never play through external phone speaker
         if (deviceType == null) {
-            startVibrationInternal("alarm");
+            vibrateAlarm(getContext(), "alarm");
             result.put("playing", false);
             result.put("fallbackToVibration", true);
             call.resolve(result);
@@ -452,7 +492,7 @@ public class WakeEnginePlugin extends Plugin {
                 if (disconnected) {
                     // Immediately mute audio & fall back silently to vibration
                     stopAudioInternal();
-                    startVibrationInternal("alarm");
+                    vibrateAlarm(getContext(), "alarm");
                     notifyListeners("earphoneDisconnected", new JSObject());
                 }
             }
@@ -507,9 +547,19 @@ public class WakeEnginePlugin extends Plugin {
     }
 
     @PluginMethod
+    public void stopAlarm(PluginCall call) {
+        stopAllInternal(call);
+    }
+
+    @PluginMethod
     public void stopAll(PluginCall call) {
+        stopAllInternal(call);
+    }
+
+    private void stopAllInternal(PluginCall call) {
         alarmActive = false;
-        stopVibrationInternal();
+        pendingLaunchData = null;
+        cancelVibration(getContext());
         stopAudioInternal();
         unregisterDisconnectReceiver();
 
@@ -518,6 +568,7 @@ public class WakeEnginePlugin extends Plugin {
 
         if (getActivity() != null) {
             getActivity().runOnUiThread(() -> {
+                getActivity().setIntent(new Intent());
                 WindowManager.LayoutParams lp = getActivity().getWindow().getAttributes();
                 lp.screenBrightness = -1.0f;
                 getActivity().getWindow().setAttributes(lp);
